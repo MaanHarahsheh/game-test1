@@ -1,0 +1,4 @@
+﻿  main.cpp
+D:\programing projects\c++ project\game#test1\game#test1\main.cpp(701,41): warning C4244: '=': conversion from 'int' to 'float', possible loss of data
+D:\programing projects\c++ project\game#test1\game#test1\main.cpp(1095,63): warning C4267: '=': conversion from 'size_t' to 'int', possible loss of data
+  game#test1.vcxproj -> D:\programing projects\c++ project\game#test1\x64\Debug\game#test1.exe
