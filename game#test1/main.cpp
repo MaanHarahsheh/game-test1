@@ -10,7 +10,132 @@
 #include <array>
 #include <format>
 #include <SDL3_mixer/SDL_mixer.h>
+#include "ext/tinyxml2/tinyxml2.h"
+#include "tmx.h"
+#include <filesystem>
+#include <sstream>
 
+std::unique_ptr<tmx::Map> tmx::loadMap(const std::string& mapFilePath)
+{
+	using namespace tinyxml2;
+	std::filesystem::path mapPath(mapFilePath);
+
+	tmx::Map* map = nullptr;
+
+	XMLDocument doc;
+	doc.LoadFile(mapPath.string().c_str());
+	XMLElement* mapDoc = doc.FirstChildElement("map");
+
+	if (mapDoc)
+	{
+		map = new tmx::Map;
+		map->mapWidth = mapDoc->IntAttribute("width");
+		map->mapHeight = mapDoc->IntAttribute("height");
+		map->tileWidth = mapDoc->IntAttribute("tilewidth");
+		map->tileHeight = mapDoc->IntAttribute("tileheight");
+
+		for (XMLElement *child = mapDoc->FirstChildElement(); child != nullptr; child = child->NextSiblingElement())
+		{
+			if (strcmp(child->Name(), "tileset") == 0)
+			{
+				int firstgid = child->IntAttribute("firstgid");
+				XMLDocument tilesetDoc;
+				//auto sourcePath = mapPath.parent_path().append(child->Attribute("source"));
+				const char* tsxSource = child->Attribute("source");
+				if (!tsxSource) continue;
+				std::filesystem::path sourcePath = mapPath.parent_path() / tsxSource;
+				tilesetDoc.LoadFile(sourcePath.string().c_str());
+
+				XMLElement *ts = tilesetDoc.FirstChildElement("tileset");
+				if (ts) 
+				{
+					int tileWidth = ts->IntAttribute("tilewidth");
+					int tileHeight = ts->IntAttribute("tileheight");
+					int count = ts->IntAttribute("tilecount");
+					int columns = ts->IntAttribute("columns");
+					tmx::TileSet tileSet(firstgid, count, tileWidth, tileHeight, columns);
+
+					for(XMLElement *tile = ts->FirstChildElement("tile"); tile != nullptr; tile = tile->NextSiblingElement("tile"))
+					{
+						// Process each tile
+						Tile newTile;
+						newTile.id = tile->IntAttribute("id");
+
+						XMLElement* image = tile->FirstChildElement("image");
+						if (image && image->Attribute("source"))
+						{
+							std::filesystem::path resolved = sourcePath.parent_path() / image->Attribute("source");
+							newTile.image.source = resolved.lexically_normal().string();
+							newTile.image.width = image->IntAttribute("width");
+							newTile.image.height = image->IntAttribute("height");
+						}
+						tileSet.tiles.push_back(newTile);
+
+						
+					}
+					map->tileSets.push_back(std::move(tileSet));
+				}
+			}
+			else if(strcmp(child->Name(),"layer")==0)
+			{
+				tmx::Layer layer;
+				layer.name = child->Attribute("name");
+				layer.id = child->IntAttribute("id");
+				layer.data.reserve(map->mapWidth * map->mapHeight);
+
+				XMLElement* data = child->FirstChildElement("data");
+				//std::stringstream dataStream(data->GetText());
+				std::stringstream dataStream;
+				if (data && data->GetText())
+				{
+					dataStream << data->GetText();
+					for (int i; dataStream >> i;) {
+						layer.data.push_back(i);
+						if (dataStream.peek() == ',')
+							dataStream.ignore();
+					}
+				}
+				for (int i; dataStream >> i;) {
+					layer.data.push_back(i);
+					if(dataStream.peek() == ',')
+						dataStream.ignore();
+				}
+				map->layers.push_back(std::move(layer));
+
+			}
+			else if(strcmp(child->Name(),"objectgroup")==0)
+			{
+				// Handle layer elements
+				tmx::ObjecctGroup layer;
+				layer.name = child->Attribute("name");
+				layer.id = child->IntAttribute("id");
+
+				for(XMLElement *elem = child ->FirstChildElement("object"); elem !=nullptr; elem = elem->NextSiblingElement("object"))
+				{
+					// Process each object
+					tmx::LayerObject obj;
+					obj.id = elem->IntAttribute("id");
+					obj.x = elem->FloatAttribute("x");
+					obj.y = elem->FloatAttribute("y");
+
+					const char* attrName = elem->Attribute("name");
+					if (!attrName) attrName = elem->Attribute("type");
+					if (!attrName) attrName = elem->Attribute("class");
+					if (attrName)
+					{
+						obj.type = attrName;
+					}
+					layer.objects.push_back(obj);
+				}
+				map->layers.push_back(std::move(layer));
+				
+			}
+		}
+		
+	}
+	return std::unique_ptr<tmx::Map>(map);
+
+}
 
 struct SDLState
 {
@@ -42,11 +167,15 @@ const int TILE_SIZE = 32;
 
 struct GameState
 {
-	std::array<std::vector<GameObject>, 2> layers;
-	std::vector<GameObject> backgroundTiles;
-	std::vector<GameObject> foregroundTiles;
+	//std::array<std::vector<GameObject>, 2> layers;
+	//std::vector<GameObject> backgroundTiles;
+	//std::vector<GameObject> foregroundTiles;
+	//std::vector<GameObject> bullets;
+	//int playerIndex;
+	std::vector<std::vector<GameObject>> layers;
 	std::vector<GameObject> bullets;
-	int playerIndex;
+	int playerLayer = 0, playerIndex;
+
 	SDL_FRect mapViewport;
 	float cludeCroll, treeCroll;
 	bool debugMode;
@@ -61,9 +190,14 @@ struct GameState
 
 	GameObject &player()
 	{
-		return layers[LAYER_IND_CHARACTERS][playerIndex];
+		return layers[playerLayer][playerIndex];
 	}
 	
+};
+struct TileSetTextures
+{
+	int firstGid;
+	std::vector<SDL_Texture*> textures;
 };
 
 struct resources {
@@ -84,6 +218,9 @@ struct resources {
 	const int ANIM_ENEMY_RUN_HIT = 4;
 	std::vector<Animation> enemyAnims;
 
+	std::vector<TileSetTextures> tileSetTextures;
+	std::unique_ptr<tmx::Map> map;	
+
 
 	std::vector<SDL_Texture *> textures;
 	SDL_Texture *texIdle ,*texRun, *texBrick , *texGrass, *texGround, *texPanel, *texSlide, *texsky, *textree, *texclude, *texBullet, *texBulletHit, *texShoot, *texRunShoot, *texSlideShoot, *texEnemy,
@@ -96,6 +233,11 @@ struct resources {
 	SDL_Texture* loadTexture(SDL_Renderer* renderer, const std::string& filepath)// SDL_Texture is a struct that represents a texture in SDL. It contains information about the texture's size, format, and other properties.
 	{
 		SDL_Texture* tex = IMG_LoadTexture(renderer, filepath.c_str());// IMG_LoadTexture loads an image file and creates a texture from it. The first parameter is the renderer, and the second parameter is the path to the image file. It returns a pointer to the texture, or nullptr if it fails.
+		if (!tex)
+		{
+			SDL_Log("Failed to load texture [%s]: %s", filepath.c_str(), SDL_GetError());
+			return nullptr;
+		}
 		SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);//SDL_Texture vs SDL_Surface SDL_Texture is a GPU resource that can be rendered to the screen, while SDL_Surface is a CPU resource that can be manipulated in memory. SDL_Texture is more efficient for rendering, while SDL_Surface is more flexible for image manipulation.
 		textures.push_back(tex);// SDL_SetTextureScaleMode sets the scaling mode for the texture. SDL_SCALEMODE_NEAREST means that the texture will be scaled using nearest-neighbor interpolation, which is a fast but low-quality method. It is a good practice to set the scaling mode to match the desired visual style of the game.
 		return tex;
@@ -107,8 +249,35 @@ struct resources {
 		audios.push_back(audio);
 		return audio;
 	}
+
+	void loadTile(SDLState &state)
+	{
+		// Load tile textures
+		map = tmx::loadMap("resource/gameTiles#test1/smallmap.tmx");//problme
+		if (!map)
+		{	
+			SDL_Log("Failed to load map: %s");
+			return;
+		}
+		for (tmx::TileSet &tileSet : map->tileSets) 
+		{
+			TileSetTextures tst;
+			tst.firstGid = tileSet.firstgid;
+			tst.textures.reserve(tileSet.tiles.size());
+
+			for (tmx::Tile& tile : tileSet.tiles) 
+			{
+				const std::string imagePath = "resource/" + std::filesystem::path(tile.image.source).filename().string();
+				tst.textures.push_back(loadTexture(state.rend, imagePath));
+			}
+			tileSetTextures.push_back(std::move(tst));
+		}
+	}
+
 	void load(SDLState &State)
 	{
+		
+
 		PlyerAnims.resize(5);
 		PlyerAnims[ANIM_PLAYER_IDLE] = Animation(4, 2.6f);
 		PlyerAnims[ANIM_PLAYER_RUN] = Animation(4, 0.5f);
@@ -202,11 +371,17 @@ int main(int argc, char* argv[])
 
 	//load game assets
 	resources res;
+	res.loadTile(state);
 	res.load(state);
 	
 	//setup game data
 	GameState gs(state);
 	createTiles(state, gs, res);
+	if (!res.map || gs.playerIndex < 0)
+	{
+		SDL_Log("Map failed to load or Player object was not found in TMX!");
+		return 1;
+	}
 	uint64_t prevTime = SDL_GetTicks();
 
 	MIX_SetTrackGain(state.track, 1.0f / 3.0f);
@@ -310,15 +485,23 @@ int main(int argc, char* argv[])
 		drawParalaxBackground(state.rend, res.textree, gs.player().velocity.x, gs.treeCroll, 0.5f, deltaTime);
 
 		//draw background tiles
-		for (GameObject& obj : gs.backgroundTiles) {
-			SDL_FRect dst = {
-				.x = obj.position.x - gs.mapViewport.x,.y = obj.position.y,
-				.w =static_cast<float>(obj.texture->w),
-				.h = static_cast<float>(obj.texture->h)
-				
-			};
-			SDL_RenderTexture(state.rend, obj.texture, nullptr, &dst);
-		}
+		//for (GameObject& obj : gs.backgroundTiles) {
+		//	SDL_FRect dst = {
+		//		.x = obj.position.x - gs.mapViewport.x,.y = obj.position.y,
+		//		.w =static_cast<float>(obj.texture->w),
+		//		.h = static_cast<float>(obj.texture->h)
+		//		
+		//	};
+		//	SDL_RenderTexture(state.rend, obj.texture, nullptr, &dst);
+		//}
+
+		//draw objectTiles
+		//for (auto &layer : gs.layers) {
+		//	for (GameObject &obj : layer) {
+		//		drawObject(state, gs, obj, res.map->tileWidth, res.map->tileHeight, res.map->tileWidth, res.map->tileHeight, deltaTime);
+		//	}
+		//}
+
 
 		//draw objects
 		for (auto &layer : gs.layers)
@@ -334,7 +517,7 @@ int main(int argc, char* argv[])
 				{
 					drawObject(state, gs, obj, 339.0f, 384.0f, TILE_SIZE, TILE_SIZE, deltaTime);
 				}
-				else if (obj.type == ObjectType::level)
+				else /*if (obj.type == ObjectType::level)*/
 				{
 					drawObject(state, gs, obj,TILE_SIZE,TILE_SIZE,TILE_SIZE,TILE_SIZE, deltaTime);
 				}
@@ -354,15 +537,15 @@ int main(int argc, char* argv[])
 		}
 
 		//draw background tiles
-		for (GameObject& obj : gs.foregroundTiles) {
-			SDL_FRect dst = {
-				.x = obj.position.x - gs.mapViewport.x,.y = obj.position.y,
-				.w = static_cast<float>(obj.texture->w),
-				.h = static_cast<float>(obj.texture->h)
+		//for (GameObject& obj : gs.foregroundTiles) {
+		//	SDL_FRect dst = {
+		//		.x = obj.position.x - gs.mapViewport.x,.y = obj.position.y,
+		//		.w = static_cast<float>(obj.texture->w),
+		//		.h = static_cast<float>(obj.texture->h)
 
-			};
-			SDL_RenderTexture(state.rend, obj.texture, nullptr, &dst);
-		}
+		//	};
+		//	SDL_RenderTexture(state.rend, obj.texture, nullptr, &dst);
+		//}
 
 		if (gs.debugMode)
 		{
@@ -726,7 +909,7 @@ void update (const SDLState &state, GameState &gs,const resources &res,GameObjec
 						obj.currenAnimation = res.ANIM_ENEMY_IDLE;
 					}
 				}
-				
+				break;
 				
 			}
 			case EnemyState::dead:
@@ -736,6 +919,23 @@ void update (const SDLState &state, GameState &gs,const resources &res,GameObjec
 				{
 					obj.currenAnimation = -1;
 					obj.spriteFrame = 4;
+				}
+				if (obj.currenAnimation == -1 && obj.data.enemy.respawnTimer.step(deltaTime))
+				{
+					// Only respawn when the player is not standing right on the spawn point
+					if (glm::length(gs.player().position - obj.data.enemy.spawnPosition) > 120.0f)
+					{
+						obj.data.enemy.respawnTimer.reset();
+						obj.data.enemy.state = EnemyState::shambling;
+						obj.data.enemy.healthPoints = EnemyData().healthPoints; // Restore default HP
+						obj.position = obj.data.enemy.spawnPosition;
+						obj.velocity = glm::vec2(0.0f, 0.0f);
+						obj.grounded = false;
+						obj.shouldFlash = false;
+						obj.animations = res.enemyAnims; // Resets ANIM_ENEMY_DIY so it plays on next death
+						obj.texture = res.texEnemy;
+						obj.currenAnimation = res.ANIM_ENEMY_IDLE;
+					}
 				}
 				break;
 			}
@@ -996,127 +1196,223 @@ void checkCollision(const SDLState &state, GameState &gs, const resources &res, 
 		collisionResponse(state, gs, res, rectA, rectB, rectC, a, b, deltaTime);
 	}
 }
-
-void createTiles(const SDLState& state, GameState& gs, const resources& res)
-{
-	/*
-		 1 - Ground
-		 2 - Panel
-		 3 - Enemy
-		 4 - Player
-		 5 - Grass
-		 6 - Brick
-	 */
+void createTiles(const SDLState& state, GameState& gs, const resources& res) {
 	
-	short map[MAP_ROWS][MAP_COLS] ={
-		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,2,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,2,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-		0,0,0,2,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3,0,2,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-		4,0,2,2,2,0,0,0,3,2,2,2,0,3,0,0,0,0,0,3,0,0,0,2,2,2,2,0,0,0,0,3,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-		1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-	};
 
-	short foreground[MAP_ROWS][MAP_COLS] = {
-		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-		5,5,0,0,0,0,0,0,0,0,0,0,5,5,5,0,0,5,5,5,5,5,5,0,0,0,0,0,0,5,5,5,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-	};
+	struct LayerVisitor {
+		const SDLState &state;
+		GameState &gs;
+		const resources &res;
 
-	short background[MAP_ROWS][MAP_COLS] = {
-		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,6,6,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,6,6,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-	};
+		LayerVisitor(const SDLState& s, GameState& g, const resources& r) : state(s), gs(g), res(r) {}
+		
+		auto createObject(int i, int j, SDL_Texture* tex, ObjectType type)
+		{
+			GameObject obj;
+			obj.type = type;
+			obj.position = glm::vec2(j * TILE_SIZE, state.logH - (res.map->mapHeight - i) * TILE_SIZE);
+			obj.texture = tex;
+			obj.collider = { 0, 0, TILE_SIZE, TILE_SIZE };
+			return obj;
+		}
 
-	const auto loadMap = [&state, &gs, &res](short layer[MAP_ROWS][MAP_COLS]) 
-	{
-			const auto createObject = [&state](int i, int j, SDL_Texture* tex, ObjectType type)
-				{
-					GameObject obj;
-					obj.type = type;
-					obj.position = glm::vec2(j * TILE_SIZE, state.logH - (MAP_ROWS - i) * TILE_SIZE);
-					obj.texture = tex;
-					obj.collider = { 0, 0, TILE_SIZE, TILE_SIZE };
-					return obj;
-				};
+		void operator()(tmx::Layer &layer) {
+			std::vector<GameObject> newLayer;
+			for (int r = 0; r < res.map->mapHeight; r++) {
 
-			for (int i = 0; i < MAP_ROWS; ++i)
-			{
-				for (int j = 0; j < MAP_COLS; ++j)
-				{
-					switch (layer [i][j])
-					{
-					case 1: // Ground
-					{
-						GameObject o = createObject(i, j, res.texGround, ObjectType::level);
-						gs.layers[LAYER_IDX_LEVEL].push_back(o);
-						break;
-					}
+				for (int c = 0; c < res.map->mapWidth; c++) {
 
-					case 2: // Panel
-					{
-						GameObject o = createObject(i, j, res.texPanel, ObjectType::level);
-						gs.layers[LAYER_IDX_LEVEL].push_back(o);
-						break;
-					}
-					case 3:
-					{
-						// Enemy		
-						// Initialize enemy tile properties
-						GameObject o = createObject(i, j, res.texEnemy, ObjectType::enemy);
-						o.data.enemy = EnemyData();
-						o.currenAnimation = res.ANIM_ENEMY_IDLE;
-						o.animations = res.enemyAnims;
-						o.collider = { 7, 3, 20, 28 };
-						o.maxSpeedX = 100.0f;
-						o.dynamic = true;
-						gs.layers[LAYER_IND_CHARACTERS].push_back(o);
-
-						break;
-					} 
-					case 4:
-					{ // Player
-						//Create Our player object
-						GameObject player = createObject(i, j, res.texIdle, ObjectType::player);
-						player.data.player = playerData();
-						player.animations = res.PlyerAnims;
-						player.currenAnimation = res.ANIM_PLAYER_IDLE;
-						//player.velocity = glm::vec2(0.0f, 0.0f);
-						//player.position = glm::vec2(0.0f, 0.0f);
-						player.acceleration = glm::vec2(300.0, 0);
-						player.maxSpeedX = 100;
-						player.dynamic = true;
-						player.collider = SDL_FRect{ .x = 1, .y = 1, .w = 28, .h = 30 };
-						gs.layers[LAYER_IND_CHARACTERS].push_back(player);
-						gs.playerIndex = gs.layers[LAYER_IND_CHARACTERS].size() - 1;
-						break;
-					}
-					case 5: // Grass
-					{
-						GameObject o = createObject(i, j, res.texGrass, ObjectType::level);
-						gs.foregroundTiles.push_back(o);
-						break;
-					}
-					case 6: // Brick
-					{
-						GameObject o = createObject(i, j, res.texBrick, ObjectType::level);
-						gs.backgroundTiles.push_back(o);
-						break;
-					}
+					const int tGid = layer.data[r * res.map->mapWidth + c];
+					if (tGid) {
+						const auto itr = std::find_if(res.tileSetTextures.begin(), res.tileSetTextures.end(), [tGid](const TileSetTextures &tst) {
+							return tGid >=tst.firstGid && tGid <tst.firstGid +tst.textures.size();
+						});
+						const TileSetTextures& tst = *itr;
+						SDL_Texture* tex = tst.textures[tGid - tst.firstGid];
+						
+						auto tile = createObject(r, c, tex, ObjectType::level);
+						if(layer.name != "Level" && layer.name != "level")
+						{
+							tile.collider.w = tile.collider.h = 0;
+						}
+						newLayer.push_back(tile);
 					}
 				}
 			}
-		
+			gs.layers.push_back(std::move(newLayer));
+		}
+
+		void operator()(tmx::ObjecctGroup &objectGroup) {
+			
+			std::vector<GameObject> newLayer;
+			for(tmx::LayerObject &obj : objectGroup.objects)
+			{
+				// Process each object in the group
+				glm::vec2 objPos(obj.x - res.map->tileWidth / 2, (obj.y - res.map->tileHeight / 2) + (state.logH - res.map->mapHeight * TILE_SIZE));
+				if(obj.type == "player" || obj.type == "Player")
+				{
+					// Create player object
+					GameObject player = createObject(1, 1, res.texIdle, ObjectType::player);
+					player.data.player = playerData();
+					player.animations = res.PlyerAnims;
+					player.currenAnimation = res.ANIM_PLAYER_IDLE;
+					//player.velocity = glm::vec2(0.0f, 0.0f);
+					player.position = objPos;
+					player.acceleration = glm::vec2(300.0, 0);
+					player.maxSpeedX = 100;
+					player.dynamic = true;
+					player.collider = SDL_FRect{ .x = 1, .y = 1, .w = 28, .h = 30 };
+					newLayer.push_back(player);
+					gs.playerIndex = newLayer.size() - 1; // Store the index of the player object
+					gs.playerLayer = gs.layers.size(); // Store the index of the layer containing the player object.
+				}
+				else if (obj.type == "enemy" || obj.type == "Enemy") {
+					// Initialize enemy tile properties
+					GameObject o = createObject(1, 1, res.texEnemy, ObjectType::enemy);
+					o.data.enemy = EnemyData();
+					o.currenAnimation = res.ANIM_ENEMY_IDLE;
+					o.animations = res.enemyAnims;
+					o.position = objPos;
+					o.data.enemy.spawnPosition = objPos;
+					o.collider = { 7, 3, 20, 28 };
+					o.maxSpeedX = 100.0f;
+					o.dynamic = true;
+					newLayer.push_back(o);
+//
+				}
+				
+			}
+			gs.layers.push_back(std::move(newLayer));
+		}
 	};
-	loadMap(map);
-	loadMap(foreground);
-	loadMap(background);
-	assert(gs.playerIndex != -1);//assert is a macro that checks if the condition is true. If it is false, the program will terminate and print an error message. In this case, it checks if the playerIndex is not -1, which means that a player object was created successfully.
+
+	LayerVisitor visitor(state, gs, res);
+	for(auto &Layer : res.map->layers)
+	{
+		std::visit(visitor, Layer);
+	}
 }
+
+//void createTiles(const SDLState& state, GameState& gs, const resources& res)
+//{
+//	/*
+//		 1 - Ground
+//		 2 - Panel
+//		 3 - Enemy
+//		 4 - Player
+//		 5 - Grass
+//		 6 - Brick
+//	 */
+//	
+//	short map[MAP_ROWS][MAP_COLS] ={
+//		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,2,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+//		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,2,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+//		0,0,0,2,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3,0,2,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+//		4,0,2,2,2,0,0,0,3,2,2,2,0,3,0,0,0,0,0,3,0,0,0,2,2,2,2,0,0,0,0,3,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+//		1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+//	};
+//
+//	short foreground[MAP_ROWS][MAP_COLS] = {
+//		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+//		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+//		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+//		5,5,0,0,0,0,0,0,0,0,0,0,5,5,5,0,0,5,5,5,5,5,5,0,0,0,0,0,0,5,5,5,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+//		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+//	};
+//
+//	short background[MAP_ROWS][MAP_COLS] = {
+//		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+//		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+//		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,6,6,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+//		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,6,6,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+//		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+//	};
+//
+//	const auto loadMap = [&state, &gs, &res](short layer[MAP_ROWS][MAP_COLS]) 
+//	{
+//			const auto createObject = [&state](int i, int j, SDL_Texture* tex, ObjectType type)
+//				{
+//					GameObject obj;
+//					obj.type = type;
+//					obj.position = glm::vec2(j * TILE_SIZE, state.logH - (MAP_ROWS - i) * TILE_SIZE);
+//					obj.texture = tex;
+//					obj.collider = { 0, 0, TILE_SIZE, TILE_SIZE };
+//					return obj;
+//				};
+//
+//			for (int i = 0; i < MAP_ROWS; ++i)
+//			{
+//				for (int j = 0; j < MAP_COLS; ++j)
+//				{
+//					switch (layer [i][j])
+//					{
+//					case 1: // Ground
+//					{
+//						GameObject o = createObject(i, j, res.texGround, ObjectType::level);
+//						gs.layers[LAYER_IDX_LEVEL].push_back(o);
+//						break;
+//					}
+//
+//					case 2: // Panel
+//					{
+//						GameObject o = createObject(i, j, res.texPanel, ObjectType::level);
+//						gs.layers[LAYER_IDX_LEVEL].push_back(o);
+//						break;
+//					}
+//					case 3:
+//					{
+//						// Enemy		
+//						// Initialize enemy tile properties
+//						GameObject o = createObject(i, j, res.texEnemy, ObjectType::enemy);
+//						o.data.enemy = EnemyData();
+//						o.currenAnimation = res.ANIM_ENEMY_IDLE;
+//						o.animations = res.enemyAnims;
+//						o.collider = { 7, 3, 20, 28 };
+//						o.maxSpeedX = 100.0f;
+//						o.dynamic = true;
+//						gs.layers[LAYER_IND_CHARACTERS].push_back(o);
+//
+//						break;
+//					} 
+//					case 4:
+//					{ // Player
+//						//Create Our player object
+//						GameObject player = createObject(i, j, res.texIdle, ObjectType::player);
+//						player.data.player = playerData();
+//						player.animations = res.PlyerAnims;
+//						player.currenAnimation = res.ANIM_PLAYER_IDLE;
+//						//player.velocity = glm::vec2(0.0f, 0.0f);
+//						//player.position = glm::vec2(0.0f, 0.0f);
+//						player.acceleration = glm::vec2(300.0, 0);
+//						player.maxSpeedX = 100;
+//						player.dynamic = true;
+//						player.collider = SDL_FRect{ .x = 1, .y = 1, .w = 28, .h = 30 };
+//						gs.layers[LAYER_IND_CHARACTERS].push_back(player);
+//						gs.playerIndex = gs.layers[LAYER_IND_CHARACTERS].size() - 1;
+//						break;
+//					}
+//					case 5: // Grass
+//					{
+//						GameObject o = createObject(i, j, res.texGrass, ObjectType::level);
+//						gs.foregroundTiles.push_back(o);
+//						break;
+//					}
+//					case 6: // Brick
+//					{
+//						GameObject o = createObject(i, j, res.texBrick, ObjectType::level);
+//						gs.backgroundTiles.push_back(o);
+//						break;
+//					}
+//					}
+//				}
+//			}
+//		
+//	};
+//	loadMap(map);
+//	loadMap(foreground);
+//	loadMap(background);
+//	assert(gs.playerIndex != -1);//assert is a macro that checks if the condition is true. If it is false, the program will terminate and print an error message. In this case, it checks if the playerIndex is not -1, which means that a player object was created successfully.
+//}
 
 void handleKeyInput(const SDLState &state, GameState &gs, GameObject &obj, SDL_Scancode key, bool KeyDown)
 {

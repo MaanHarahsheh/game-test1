@@ -1,0 +1,62 @@
+# Visual Studio
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.VC.db
+*.VC.VC.opendb
+*.aps
+*.ncb
+
+# Build outputs
+Debug/
+Release/
+debug/
+release/
+x64/
+x86/
+bin/
+obj/
+
+*.exe
+*.dll
+*.pdb
+*.ipdb
+*.ilk
+*.iobj
+*.obj
+*.pch
+*.idb
+*.lib
+*.exp
+*.tlog
+*.recipe
+
+# Temporary files
+*.tmp
+*.temp
+*.log
+*.bak
+*.swp
+.DS_Store
+Thumbs.db
+
+# Tiled temporary files
+*.tiled-session
+*.tiled-cache
+
+# Security and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets.json
+credentials.json
+
+# IDE settings
+.idea/
+.vscode/

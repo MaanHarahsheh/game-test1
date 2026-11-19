@@ -39,8 +39,10 @@ struct EnemyData
 {
 	EnemyState state;
 	Timer damagedTimer;
+	Timer respawnTimer;
+	glm::vec2 spawnPosition;
 	int healthPoints;
-	EnemyData() : state(EnemyState::shambling), damagedTimer(0.5f)
+	EnemyData() : state(EnemyState::shambling), damagedTimer(0.5f), respawnTimer(2.0f), spawnPosition(0,0)
 	{
 		healthPoints = 100;
 	}
