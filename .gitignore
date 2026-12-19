@@ -9,6 +9,7 @@
 *.aps
 *.ncb
 
+
 # Build outputs
 Debug/
 Release/
@@ -18,7 +19,6 @@ x64/
 x86/
 bin/
 obj/
-
 *.exe
 *.dll
 *.pdb
@@ -32,6 +32,9 @@ obj/
 *.exp
 *.tlog
 *.recipe
+
+# vcpkg installed dependencies
+/vcpkg_installed/
 
 # Temporary files
 *.tmp

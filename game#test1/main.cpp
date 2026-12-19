@@ -10,7 +10,7 @@
 #include <array>
 #include <format>
 #include <SDL3_mixer/SDL_mixer.h>
-#include "ext/tinyxml2/tinyxml2.h"
+#include <tinyxml2.h>
 #include "tmx.h"
 #include <filesystem>
 #include <sstream>
@@ -582,7 +582,9 @@ bool initialize(SDLState& state)
 	if (!SDL_Init(SDL_INIT_VIDEO))// SDL_Init returns 0 on success, and a negative error and SDL_INIT_VIDEO is a flag that initializes the video subsystem of SDL. If SDL_Init returns a non-zero value, it means that the initialization failed.
 	{
 		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Error", "Failed to initialize SDL", NULL);
+		cleanup(state);
 		initSuccess = false;
+		return false;
 	}
 
 	// Create a window
@@ -593,6 +595,7 @@ bool initialize(SDLState& state)
 		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Error", "ERROR Creating window", state.win);
 		cleanup(state);
 		initSuccess = false;
+		return false;
 	}
 
 	//Create a renderer
@@ -601,7 +604,7 @@ bool initialize(SDLState& state)
 	{
 		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Error", "ERROR Creating renderer", state.win);
 		cleanup(state);
-		return 1;
+		return false;
 	}
 	SDL_SetRenderVSync(state.rend, 1);// SDL_SetRenderVSync sets the vertical sync for the renderer. If vsync is enabled, the renderer will wait for the vertical retrace before presenting the rendered image to the screen. This can help reduce screen tearing and improve visual quality.
 
