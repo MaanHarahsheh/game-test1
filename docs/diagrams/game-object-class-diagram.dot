@@ -1,0 +1,12 @@
+digraph UML {
+ graph [bgcolor="#ffffff",fontname="Arial",fontsize=20,fontcolor="#142d42",labelloc=t,pad=.23,nodesep=.42,ranksep=.54,splines=polyline,label="Game-object structure  ·  value storage and tagged variants",margin=0];
+ node [shape=box,style="filled",fontname="Arial",fontsize=15,color="#35576b",fontcolor="#132d40",fillcolor="#edf5f7",margin=".14,.10"];
+ edge [fontname="Arial",fontsize=13,color="#31546a",fontcolor="#183b51",arrowsize=.8,penwidth=1.4];
+node [shape=plain,style=""];
+state [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#416477" BGCOLOR="#ffffff"><TR><TD BGCOLOR="#d8e9ee"><B>GameState</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ layers : vector&lt;vector&lt;GameObject&gt;&gt;<BR ALIGN="LEFT"/>+ bullets : vector&lt;GameObject&gt;<BR ALIGN="LEFT"/>+ playerLayer : size_t<BR ALIGN="LEFT"/>+ playerIndex : optional&lt;size_t&gt;</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ player() : GameObject&amp;</TD></TR></TABLE>>];
+obj [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#416477" BGCOLOR="#ffffff"><TR><TD BGCOLOR="#d8e9ee"><B>GameObject</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ type : ObjectType<BR ALIGN="LEFT"/>+ animations : vector&lt;Animation&gt;<BR ALIGN="LEFT"/>+ collider : SDL_FRect<BR ALIGN="LEFT"/>+ flashTimer : Timer<BR ALIGN="LEFT"/>+ texture : SDL_Texture*</TD></TR></TABLE>>];
+payload [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#416477" BGCOLOR="#ffffff"><TR><TD BGCOLOR="#d8e9ee"><FONT POINT-SIZE="13">«union»</FONT><BR/><B>objectData</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ player : playerData<BR ALIGN="LEFT"/>+ level : LevelData<BR ALIGN="LEFT"/>+ enemy : EnemyData<BR ALIGN="LEFT"/>+ bullet : bulletData</TD></TR></TABLE>>];
+tag [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#416477" BGCOLOR="#ffffff"><TR><TD BGCOLOR="#d8e9ee"><FONT POINT-SIZE="13">«enumeration»</FONT><BR/><B>ObjectType</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">player · level · enemy · bullet</TD></TR></TABLE>>];
+{rank=same;state;obj;} {rank=same;tag;payload;}
+state->obj [dir=both,arrowtail=diamond,arrowhead=none,label="0..* objects"];obj->payload [dir=both,arrowtail=diamond,arrowhead=none,label="data [1]"];obj->tag [style=dashed,arrowhead=vee,label="tag type"];
+}

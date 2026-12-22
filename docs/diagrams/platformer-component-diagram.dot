@@ -1,0 +1,13 @@
+digraph UML {
+ graph [bgcolor="#ffffff",fontname="Arial",fontsize=20,fontcolor="#142d42",labelloc=t,pad=.23,nodesep=.42,ranksep=.54,splines=polyline,label="Platformer  ·  one C++ executable",margin=0];
+ node [shape=box,style="filled",fontname="Arial",fontsize=15,color="#35576b",fontcolor="#132d40",fillcolor="#edf5f7",margin=".14,.10"];
+ edge [fontname="Arial",fontsize=13,color="#31546a",fontcolor="#183b51",arrowsize=.8,penwidth=1.4];
+game [shape=component,fontsize=16,fillcolor="#dfedf0",label="Platformer runtime\nmain.cpp coordinates input, simulation,\ncollision, drawing, loading and audio"];
+sdl [shape=component,label="SDL libraries\nSDL3 · SDL3_image · SDL3_mixer"];
+map [shape=component,label="tinyxml2\nTMX / TSX parsing"];
+vec [shape=component,label="GLM\nvector math"];
+art [shape=note,fillcolor="#f3f1e5",label="Map and media files\nTMX, TSX, sprites, audio"];
+{rank=same;sdl;map;} {rank=same;vec;art;}
+edge [style=dashed,arrowhead=vee];game->sdl [label="calls"];game->map [label="uses"];game->vec [label="uses"];game->art [label="loads"];
+sdl->vec [style=invis];map->art [style=invis];
+}

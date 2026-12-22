@@ -1,0 +1,14 @@
+digraph UML {
+ graph [bgcolor="#ffffff",fontname="Arial",fontsize=20,fontcolor="#142d42",labelloc=t,pad=.23,nodesep=.42,ranksep=.54,splines=polyline,label="PlayerState  ·  input and ground contact",margin=0];
+ node [shape=box,style="filled",fontname="Arial",fontsize=15,color="#35576b",fontcolor="#132d40",fillcolor="#edf5f7",margin=".14,.10"];
+ edge [fontname="Arial",fontsize=13,color="#31546a",fontcolor="#183b51",arrowsize=.8,penwidth=1.4];
+node [shape=box,style="rounded,filled",margin=".24,.12"];init [shape=circle,label="",fixedsize=true,width=.19,fillcolor="#18384c"];idle [label="IDLE"];run [label="running"];jump [label="JUMPING"];
+{rank=same;idle;run;}init->idle;
+idle->run [label="[direction ≠ 0 or new ground]"];
+run->idle [label="[direction = 0]",constraint=false];
+idle->jump [label="Space down / jump"];
+run->jump [label="Space down / jump"];
+jump->run [label="[new ground or\nsettled]",constraint=false];
+key [shape=note,fillcolor="#f8f5eb",fontsize=14,label="direction = D minus A; pressing both gives 0.\lnew ground = previously ungrounded, sensor now intersects terrain.\lsettled = grounded and velocity.y ≥ 0. Jump sets velocity.y to −200.\lKey events run before movement; ground assignments run last.\l"];
+jump->key [style=invis];
+}
