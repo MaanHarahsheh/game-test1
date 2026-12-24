@@ -1467,7 +1467,8 @@ void cleanup(SDLState& state)
 	SDL_DestroyWindow(state.win);// SDL_DestroyWindow destroys the window and frees the memory associated with it.
 	SDL_DestroyRenderer(state.rend);// SDL_DestroyRenderer destroys the renderer and frees the memory associated with it.
 	MIX_DestroyMixer(state.mixer);
-	MIX_DestroyTrack(state.track);
+	state.mixer = nullptr;
+	state.track = nullptr;
 	SDL_Quit();// SDL_Quit cleans up all initialized subsystems and frees any resources that were allocated by SDL.
 
 }
