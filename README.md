@@ -4,6 +4,10 @@ This C++20 prototype runs a side-scrolling tile world with a player, enemies and
 
 Run the commands below from a complete checkout. See [asset origins and credits](ASSETS.md).
 
+## Gameplay preview
+
+![The cat player faces a rat beside a brick wall in the forest level.](docs/previews/gameplay-platformer.png)
+
 ## Controls
 
 | Input | Action in the source |
