@@ -300,13 +300,13 @@ struct resources {
 		texRun = loadTexture(State.rend, "resource/run1.png");
 		texSlide = loadTexture(State.rend, "resource/slide6.png");
 		texShoot = loadTexture(State.rend, "resource/idelshoot2.png");
-		texRunShoot = loadTexture(State.rend, "resource/runShoot1.png");
-		texSlideShoot = loadTexture(State.rend, "resource/slideShoot.png");
+		texRunShoot = loadTexture(State.rend, "resource/runshoot1.png");
+		texSlideShoot = loadTexture(State.rend, "resource/slideshoot.png");
 		
 		texEnemy = loadTexture(State.rend, "resource/rat1.png");
 		texEnemyRun = loadTexture(State.rend, "resource/ratRun.png");
 		texEnemyDiy = loadTexture(State.rend, "resource/ratDy3.png");
-		texEnemyHit = loadTexture(State.rend, "resource/ratHit.png");
+		texEnemyHit = loadTexture(State.rend, "resource/ratHIt.png");
 		texEnemyRunHit = loadTexture(State.rend, "resource/ratRunHit.png");
 
 		texBrick = loadTexture(State.rend, "resource/brick.png");
@@ -314,7 +314,7 @@ struct resources {
 		texGround = loadTexture(State.rend, "resource/ground.png");
 		texPanel = loadTexture(State.rend, "resource/panel.png");
 
-		texsky = loadTexture(State.rend, "resource/sky.png");
+		texsky = loadTexture(State.rend, "resource/Sky.png");
 		textree = loadTexture(State.rend, "resource/tree8.png");
 		texclude = loadTexture(State.rend, "resource/clude7.png");
 		
@@ -408,7 +408,11 @@ int main(int argc, char* argv[])
 		{
 			switch (event.type)//event.type is an enum that represents the type of event. It can be SDL_EVENT_QUIT, SDL_EVENT_KEYDOWN, SDL_EVENT_KEYUP, etc.
 			{
-				case SDL_EVENT_QUIT:run = false; break;// If the event is SDL_EVENT_QUIT, set run to false to exit the main loop.
+				case SDL_EVENT_QUIT: // If the event is SDL_EVENT_QUIT, set run to false to exit the main loop.
+				{	
+					run = false;
+					break; 
+				}
 				case SDL_EVENT_WINDOW_RESIZED:
 				{
 					state.width = event.window.data1;//event.window.data1 is the new width of the window.
@@ -1089,9 +1093,9 @@ void collisionResponse(const SDLState& state, GameState& gs, const resources& re
 				{
 					case ObjectType::level:
 					{
-						MIX_SetMixerGain(state.mixer, 0.04f);
+						//MIX_SetMixerGain(state.mixer, 0.02f);
 						MIX_PlayAudio(state.mixer, res.audioShootHit);
-						MIX_SetMixerGain(state.mixer, 1.00f);
+						//MIX_SetMixerGain(state.mixer, 1.00f);
 						break;
 					}
 					case ObjectType::enemy:
@@ -1120,7 +1124,9 @@ void collisionResponse(const SDLState& state, GameState& gs, const resources& re
 								b.texture = res.texEnemyDiy;
 								b.currenAnimation = res.ANIM_ENEMY_DIY;
 							}
+							//MIX_SetMixerGain(state.mixer, 0.002);
 							MIX_PlayAudio(state.mixer, res.audioShootEnemy);
+							//MIX_SetMixerGain(state.mixer, 1.00);
 						}
 						else
 						{
