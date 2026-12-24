@@ -12,3 +12,5 @@ Maa'n Harahsheh programmed the game, designed the Tiled map and designed most of
 | Other art and audio | The credits above do not establish the origins of every variant in the resource directory. |
 
 The source-code MIT license does not grant rights to game artwork, music, audio, or third-party libraries.
+
+**Digital Lemonade** by Kevin MacLeod (incompetech.com), ISRC USUAN1700010, is distributed under [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/). The included 176-second loop edit shortens the ending and blends 32 ms of its natural decay into the opening. CC BY permits sharing and adaptation, including commercial redistribution, with credit, license notice and a description of modifications. [Original track](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700010) Â· [License text](licenses/CC-BY-4.0.txt)
