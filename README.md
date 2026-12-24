@@ -4,12 +4,6 @@ This C++20 prototype runs a side-scrolling tile world with a player, enemies and
 
 Run the commands below from a complete checkout. See [asset origins and credits](ASSETS.md).
 
-## Gameplay preview
-
-![Running platformer showing the player, layered forest background and tiled level](docs/previews/gameplay.png)
-
-Frame from the separately verified preparation build.
-
 ## Controls
 
 | Input | Action in the source |
